@@ -347,7 +347,9 @@ final class Media_Column {
 		$logo        = $plugin_file ? plugins_url( 'assets/images/logos/kitgenix-primary-favicon.svg', $plugin_file ) : '';
 		$bulk_url    = admin_url( 'admin.php?page=kitgenix-image-optimizer&tab=images' );
 
-		echo '<div class="kitgenix-media-library-bar">';
+		// The `notice` class lets core's common.js move the bar below the page
+		// heading (after .wp-header-end), like any other admin notice.
+		echo '<div class="notice kitgenix-media-library-bar">';
 		echo '<div class="kitgenix-media-library-bar__inner">';
 
 		// Brand label.

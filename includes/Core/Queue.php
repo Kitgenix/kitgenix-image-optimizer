@@ -427,9 +427,15 @@ final class Queue {
 	// AJAX
 	// -------------------------------------------------------------------------
 
+	/**
+	 * The bulk queue acts on every attachment site-wide (including other users'
+	 * media), so it requires the same capability as the settings page that
+	 * drives it – not just `upload_files`, which Authors hold and whose nonce is
+	 * exposed to them via the Media Library column.
+	 */
 	private static function check_ajax_access(): void {
 		check_ajax_referer( 'kitgenix_image_optimizer_nonce', 'nonce' );
-		if ( ! current_user_can( 'upload_files' ) ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( [ 'message' => __( 'Insufficient permissions.', 'kitgenix-image-optimizer' ) ], 403 );
 		}
 	}

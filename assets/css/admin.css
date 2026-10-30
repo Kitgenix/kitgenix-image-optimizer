@@ -271,15 +271,244 @@
 }
 
 /* ----------------------------------------------------------------
+   Compression preview modal (attachment edit screen)
+   Base modal look comes from the shared .kitgenix-modal component.
+----------------------------------------------------------------- */
+.kitgenix-compression-preview .kitgenix-modal-dialog.kitgenix-compression-preview__dialog {
+  max-width: 1180px;
+}
+
+.kitgenix-compression-preview__intro {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--kitgenix-text-muted);
+}
+
+.kitgenix-compression-preview__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.kitgenix-compression-preview__levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  flex: 1 1 560px;
+}
+
+/* Mirrors the Quality settings .kitgenix-compression-card look. */
+.kitgenix-compression-preview__level {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 2px solid var(--kitgenix-border-color, #E1E7F5);
+  border-radius: var(--kitgenix-radius-md);
+  background: var(--kitgenix-bg-white, #fff);
+  color: var(--kitgenix-text-color);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.kitgenix-compression-preview__level:hover {
+  border-color: var(--kitgenix-brand);
+}
+
+.kitgenix-compression-preview__level:focus-visible {
+  outline: none;
+  box-shadow: var(--kitgenix-focus-ring);
+}
+
+.kitgenix-compression-preview__level.is-selected {
+  border-color: var(--kitgenix-brand);
+  background: var(--kitgenix-brand-light);
+}
+
+.kitgenix-compression-preview__level-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.kitgenix-compression-preview__level-quality {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--kitgenix-brand);
+  font-family: monospace;
+}
+
+.kitgenix-compression-preview__level-result {
+  min-height: 15px;
+  font-size: 11px;
+  color: var(--kitgenix-text-muted);
+}
+
+.kitgenix-compression-preview__level-result.is-good {
+  color: var(--kitgenix-success, #22C55E);
+  font-weight: 600;
+}
+
+.kitgenix-compression-preview__zoom {
+  display: flex;
+  gap: 4px;
+}
+
+.kitgenix-compression-preview__zoom .button[aria-pressed="true"] {
+  border-color: var(--kitgenix-brand);
+  color: var(--kitgenix-brand);
+  background: var(--kitgenix-brand-light);
+}
+
+.kitgenix-compression-preview__panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.kitgenix-compression-preview__pane {
+  margin: 0;
+  min-width: 0;
+}
+
+.kitgenix-compression-preview__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.kitgenix-compression-preview__meta {
+  color: var(--kitgenix-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kitgenix-compression-preview__meta.is-good {
+  color: var(--kitgenix-success, #22C55E);
+  font-weight: 600;
+}
+
+/* Checkerboard so transparent PNG/WebP areas are visible. */
+.kitgenix-compression-preview__viewport {
+  position: relative;
+  height: min(56vh, 560px);
+  overflow: hidden;
+  border: 1px solid var(--kitgenix-border-color, #E1E7F5);
+  border-radius: var(--kitgenix-radius-md);
+  background-color: var(--kitgenix-bg-light);
+  background-image:
+    linear-gradient(45deg, rgba(127, 127, 127, 0.12) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(127, 127, 127, 0.12) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(127, 127, 127, 0.12) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(127, 127, 127, 0.12) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.kitgenix-compression-preview__viewport img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.kitgenix-compression-preview__viewport img[hidden] {
+  display: none;
+}
+
+.kitgenix-compression-preview.is-actual-size .kitgenix-compression-preview__viewport {
+  overflow: auto;
+}
+
+.kitgenix-compression-preview.is-actual-size .kitgenix-compression-preview__viewport img {
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+
+.kitgenix-compression-preview__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--kitgenix-text-muted);
+}
+
+.kitgenix-compression-preview__loading[hidden] {
+  display: none;
+}
+
+.kitgenix-compression-preview__loading .spinner {
+  float: none;
+  margin: 0;
+}
+
+.kitgenix-compression-preview__summary {
+  min-height: 1.7em;
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+
+.kitgenix-compression-preview__notes {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 12px;
+  color: var(--kitgenix-text-muted);
+}
+
+.kitgenix-compression-preview__notes li {
+  margin: 0 0 2px;
+}
+
+.kitgenix-compression-preview__status {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--kitgenix-text-muted);
+}
+
+.kitgenix-compression-preview__status.is-error {
+  color: var(--kitgenix-danger);
+}
+
+@media (max-width: 782px) {
+  .kitgenix-modal.kitgenix-compression-preview {
+    padding: 12px;
+  }
+
+  .kitgenix-compression-preview__panes {
+    grid-template-columns: 1fr;
+  }
+
+  .kitgenix-compression-preview__viewport {
+    height: 38vh;
+  }
+}
+
+/* ----------------------------------------------------------------
    Media library stats bar (upload.php screen)
 ----------------------------------------------------------------- */
-.kitgenix-media-library-bar {
+.kitgenix-media-library-bar,
+.notice.kitgenix-media-library-bar {
   background: var(--kitgenix-bg-white, #fff);
   border: 1px solid var(--kitgenix-border-color, #E1E7F5);
   border-radius: var(--kitgenix-radius-md);
-  margin: 40px 20px 8px 0;
+  margin: 12px 0 16px;
+  padding: 0;
   box-shadow: var(--kitgenix-shadow-sm);
-  clear: both;
 }
 
 .kitgenix-media-library-bar__inner {

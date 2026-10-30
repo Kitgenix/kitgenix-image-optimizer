@@ -137,8 +137,7 @@ final class Settings {
 		}
 
 		// Compression level
-		$valid_levels            = [ 'lossless', 'normal', 'aggressive', 'ultra', 'custom' ];
-		$out['compression_level'] = isset( $input['compression_level'] ) && in_array( $input['compression_level'], $valid_levels, true )
+		$out['compression_level'] = isset( $input['compression_level'] ) && in_array( $input['compression_level'], self::COMPRESSION_LEVELS, true )
 			? $input['compression_level']
 			: $defaults['compression_level'];
 
@@ -251,16 +250,21 @@ final class Settings {
 		return (bool) ( self::get_settings()['backup_originals'] ?? false );
 	}
 
+	/** Valid compression_level values, in ascending order of compression. */
+	public const COMPRESSION_LEVELS = [ 'lossless', 'normal', 'aggressive', 'ultra', 'custom' ];
+
 	public static function compression_level(): string {
 		$v = (string) ( self::get_settings()['compression_level'] ?? 'normal' );
-		return in_array( $v, [ 'lossless', 'normal', 'aggressive', 'ultra', 'custom' ], true ) ? $v : 'normal';
+		return in_array( $v, self::COMPRESSION_LEVELS, true ) ? $v : 'normal';
 	}
 
 	/**
 	 * Effective JPEG quality based on compression_level preset or manual value.
+	 * Pass $level to resolve a specific preset instead of the saved one (used by
+	 * the compression preview and one-off "optimize with preset" actions).
 	 */
-	public static function effective_quality_jpeg(): int {
-		return match ( self::compression_level() ) {
+	public static function effective_quality_jpeg( ?string $level = null ): int {
+		return match ( $level ?? self::compression_level() ) {
 			'lossless'   => 96,
 			'aggressive' => 78,
 			'ultra'      => 65,
@@ -272,8 +276,8 @@ final class Settings {
 	/**
 	 * Effective WebP quality based on compression_level preset or manual value.
 	 */
-	public static function effective_quality_webp(): int {
-		return match ( self::compression_level() ) {
+	public static function effective_quality_webp( ?string $level = null ): int {
+		return match ( $level ?? self::compression_level() ) {
 			'lossless'   => 96,
 			'aggressive' => 76,
 			'ultra'      => 63,
@@ -286,8 +290,8 @@ final class Settings {
 	 * Effective AVIF quality based on compression_level preset or manual value.
 	 * AVIF's perceptual quality curve differs from JPEG/WebP, so presets run lower.
 	 */
-	public static function effective_quality_avif(): int {
-		return match ( self::compression_level() ) {
+	public static function effective_quality_avif( ?string $level = null ): int {
+		return match ( $level ?? self::compression_level() ) {
 			'lossless'   => 90,
 			'aggressive' => 55,
 			'ultra'      => 42,

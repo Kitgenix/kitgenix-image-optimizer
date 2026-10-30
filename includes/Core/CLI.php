@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
  *   wp kitgenix-optimizer stats                Show optimization statistics.
  *   wp kitgenix-optimizer restore --id=123     Restore a single image from backup.
  *   wp kitgenix-optimizer queue <action>       Manage the background bulk queue.
+ *   wp kitgenix-optimizer clean-orphans        Find/remove orphaned sidecar & backup files.
  */
 final class CLI {
 
@@ -329,6 +330,46 @@ final class CLI {
 			__( 'Attachment #%d restored successfully.', 'kitgenix-image-optimizer' ),
 			$id
 		) );
+	}
+
+	/**
+	 * Find (and optionally remove) orphaned `.webp`/`.avif` sidecar and
+	 * `-kitgenix-original` backup files – leftovers from attachments deleted
+	 * before this version started cleaning up after itself automatically.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--delete]
+	 * : Actually delete the orphaned files found. Without this flag, only reports what would be removed.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp kitgenix-optimizer clean-orphans
+	 *   wp kitgenix-optimizer clean-orphans --delete
+	 *
+	 * @subcommand clean-orphans
+	 *
+	 * @param string[]             $args
+	 * @param array<string,string> $assoc_args
+	 */
+	public function clean_orphans( array $args, array $assoc_args ): void {
+		$delete = isset( $assoc_args['delete'] );
+		$result = Optimizer::clean_orphaned_files( ! $delete );
+
+		if ( $delete ) {
+			\WP_CLI::success( sprintf( 'Deleted %d orphaned file(s).', $result['deleted'] ) );
+			return;
+		}
+
+		if ( 0 === $result['found'] ) {
+			\WP_CLI::success( 'No orphaned sidecar/backup files found.' );
+			return;
+		}
+
+		\WP_CLI::log( sprintf( 'Found %d orphaned file(s). Re-run with --delete to remove them.', $result['found'] ) );
+		foreach ( $result['sample'] as $name ) {
+			\WP_CLI::log( '  ' . $name );
+		}
 	}
 
 	// -------------------------------------------------------------------------

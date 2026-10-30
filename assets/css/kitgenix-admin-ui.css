@@ -107,8 +107,10 @@
    admin sidebar – same technique FluentCRM uses, rather than guessing
    negative margins to counteract .wrap's default inset (which overshoots:
    width:auto + negative margins on both sides makes the browser compute a
-   width wider than the container, causing horizontal overflow). */
-#wpcontent {
+   width wider than the container, causing horizontal overflow).
+   Scoped with :has() so core screens that load this file for shared tokens
+   (e.g. the Media Library) keep their normal gutter. */
+#wpcontent:has(.wrap.kitgenix-admin-app) {
   padding-left: 0 !important;
 }
 
@@ -135,7 +137,7 @@ html #wpbody-content > .wrap.kitgenix-admin-app,
 }
 
 @media screen and (max-width: 782px) {
-  #wpcontent {
+  #wpcontent:has(.wrap.kitgenix-admin-app) {
     padding-left: 0 !important;
   }
   html #wpbody-content > .wrap.kitgenix-admin-app,

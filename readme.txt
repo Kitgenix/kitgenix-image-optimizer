@@ -3,12 +3,11 @@ Contributors: kitgenix
 Donate link: https://www.paypal.com/donate/?hosted_button_id=KALF36K6JJ9B2
 Tags: image optimization, image compression, webp, avif, media library
 Requires at least: 6.0
-Tested up to: 7.1
-Requires PHP: 8.1
-Stable tag: 2.1.2
+Tested up to: 7.4
+Requires PHP: 8.2
+Stable tag: 2.2.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
-PluginScore Verification: pluginscore-verify-741bf39e25a394a89c63aa15dcd1b030
 
 Compress, resize and bulk-optimize WordPress images locally, with WebP/AVIF sidecars, backups, diagnostics and WP-CLI.
 
@@ -98,7 +97,7 @@ Backup deletion on uninstall is separately configurable. Media Library originals
 
 = Bulk Optimization Queue =
 
-Large libraries are handled through persisted queue state rather than one giant admin request. The queue can be started in normal bulk mode or re-optimization mode, paused, resumed, stopped and asked to retry failed items.
+Large libraries are handled through persisted queue state rather than one giant admin request. The queue can be started in normal bulk mode or re-optimization mode, paused, resumed, stopped and asked to retry failed items. Because it acts on every image in the library, the bulk queue is available to administrators only (`manage_options`); users who can upload files can still optimize or restore their own images individually.
 
 A scheduled background runner continues processing queue batches after the administrator leaves the page. The admin interface can poll queue status and display processed/failed counts without requiring one PHP request to remain open for the entire library.
 
@@ -132,6 +131,12 @@ The lazy-loading processor skips admin and other unsuitable contexts and does no
 = Media Library and Attachment Tools =
 
 The Media Library receives optimization status/savings information and per-image controls. An attachment panel provides additional context for a selected image, and administrators can trigger single-image optimization or restore where permitted.
+
+= Side-by-Side Compression Preview =
+
+The "Compare Compression" button lives in the "Image Optimizer" box on an image's full **Attachment Details** edit page (`post.php?post=<id>&action=edit`) - not in the quick preview that opens when you click a thumbnail in the Media Library's grid view. To reach it: in the Media Library, switch to **List view** and click the file's name (or "Edit"), or from the grid view's quick preview click **"Edit more details"**/**"Edit Image"** first. Either route lands you on the same edit page, with the Image Optimizer box and its Compare Compression button in the sidebar.
+
+Open it to see the current file next to a preview at each compression level: Conservative, Balanced, Aggressive and Maximum. Each preview shows the resulting file size and saving. You can zoom to 100% with both images scrolling together to check fine detail. When you're happy, optimize the image with the level you chose. This applies to that image only and does not change your global setting. Previews are encoded exactly as the real optimization would be, and nothing is changed until you commit. Temporary preview files are deleted automatically after an hour.
 
 AJAX actions require both the plugin-level media capability and permission to edit the individual attachment.
 
@@ -187,6 +192,9 @@ No. Processing is local through WordPress `WP_Image_Editor`. See **External Serv
 = Can I bulk-optimize and restore images? =
 Yes. The queue supports optimization, re-optimization, pause/resume, and failed-item retry. Restore is available when **Backup Originals** was enabled before optimization.
 
+= I can't find the side-by-side compression preview =
+It's not on the quick preview that opens when you click a thumbnail in the Media Library's grid view - that view has no room for it. Switch the Media Library to **List view** and click the file's name (or "Edit"), or click **"Edit more details"** from the grid view's quick preview, to open the full Attachment Details edit page. The "Image Optimizer" box in its sidebar has the "Compare Compression" button.
+
 == Screenshots ==
 
 1. Settings screen for compression presets, custom JPEG/PNG/WebP/AVIF quality, resizing, and metadata stripping.
@@ -205,56 +213,30 @@ No image is sent to either service for optimization.
 
 == Upgrade Notice ==
 
-= 2.1.2 =
-Version 2.1.2 is recommended for all sites.
+= 2.2.0 =
+Security release: bulk optimisation is now administrator-only. Also adds a side-by-side compression preview on the attachment screen. Recommended for all sites.
 
 == Changelog ==
 
-= 2.1.2 (13 October 2026) =
+= 2.2.0 (30 October 2026) =
 
-* Fix: Bump version to 2.1.2 across the plugin.
+* Fix: Deleting a media attachment now also removes its `.webp`/`.avif` sidecars and `-kitgenix-original` backup file, for the main file and every registered size. Previously these were never cleaned up, so disk usage from optimised sites grew without bound as media was deleted. Editing an image with WordPress's built-in editor (crop, rotate or scale) now also removes sidecars/backups left over from sub-sizes the edit replaced, and regenerates sidecars for the edited result when "Auto-Optimize on Upload" is enabled.
+* New: Added a "Clean orphaned sidecar & backup files" tool (Images tab) and a `wp kitgenix-optimizer clean-orphans` WP-CLI command, to find and remove `.webp`/`.avif` sidecars and `-kitgenix-original` backups left behind by attachments deleted before this release, or by files removed outside WordPress's own deletion flow.
+* Fix: Featured images rendered through `post_thumbnail_html` were wrapped in a `<picture>` element twice – once by the `wp_get_attachment_image` filter that `wp_get_attachment_image()` already applies internally, and a second time by this plugin's own `post_thumbnail_html` hook on top of that already-wrapped markup, producing invalid nested `<picture><picture>...</picture></picture>` output. The redundant `post_thumbnail_html` hook has been removed; featured images continue to get modern-format sources through the existing `wp_get_attachment_image` filter.
+* Fix: An `<img>` tag a theme, block or page builder had already placed inside its own `<picture>` element was wrapped a second time when it appeared in post content, for the same reason. Content image wrapping now skips any `<img>` that already sits inside an existing `<picture>...</picture>` block.
+* New: Side-by-Side Compression Preview. A "Compare Compression" button on the attachment edit screen shows the current image beside a preview at each compression level (Conservative, Balanced, Aggressive, Maximum, and Custom when selected). Each preview shows its file size and saving, with Fit/100% zoom and synced scrolling. You can then optimise with the chosen level for that image only, without changing the saved Compression Level. Previews use the same resize, metadata and quality pipeline as real optimisation, so the size shown is what you get, and nothing changes until you commit. Temporary preview files are removed automatically after an hour and on uninstall.
+* Security: The bulk optimisation queue actions (start, re-optimise, pause, resume, stop, retry and status) now require the `manage_options` capability. Previously any user who could upload files, including Authors, could start a site-wide bulk re-optimisation that recompressed other users' media.
+* Security: The `/kitgenix-image-optimizer/v1/capabilities` REST endpoint, which reports the server's exact GD and ImageMagick versions, is now restricted to administrators.
+* Fix: The Image Optimizer stats bar on the Media Library screen now sits below the "Media Library" heading, like other admin notices, instead of being wedged between the admin bar and the page heading by a fixed top margin.
+* Fix: The Media Library screen no longer loses WordPress's standard left gutter. The shared Kitgenix admin stylesheet removed the gutter on every screen that loaded it, so the page heading, stats bar and media table sat flush against the admin menu. It is now only removed on Kitgenix's own settings screens.
+* Improved: Raised the minimum PHP version to 8.2 (`Requires PHP: 8.2`).
+* Improved: Tested up to WordPress 7.4, and reviewed for compatibility with PHP 8.2 to 8.5. The full codebase passes syntax checks on PHP 8.5 and a PHPCompatibility scan for PHP 8.2–8.5, and uses no dynamic properties or functions deprecated in PHP 8.2–8.5.
+* Dev: Moved the resize, metadata-stripping and quality steps into a shared `Optimizer::prepare_editor()` so previews and real optimisation always use the same pipeline. Added `Optimizer::with_compression_level()` to run an optimisation with a one-off preset. The single-image optimise AJAX action now accepts an optional `compression_level`.
+* Dev: Corrected a WordPress coding-standards (PHPCS) escaping annotation on the log-retention form; `wp_nonce_field()` output is already escaped by WordPress core, so this is a no-op code-quality fix.
+* Dev: Removed the PluginScore verification code from the readme, as Kitgenix Plugin Score has been discontinued.
+* Dev: Bumped the version to 2.2.0 across the plugin.
+* Documentation: Added the Side-by-Side Compression Preview to the readme and developer documentation, including the new `kitgenix_image_optimizer_preview_compression` AJAX action and `kitgenix_image_optimizer_cleanup_previews` cron hook.
+* Documentation: Regenerated the `.pot` translation template for 2.2.0.
+* Documentation: The readme changelog now lists only the current release. The full release history is in `CHANGELOG.md`.
 
-= 2.1.1 (13 October 2026) =
-
-* Fix: Updated PluginScore Verification code.
-
-= 2.1.0 (13 October 2026) =
-
-* New: Added a configurable log auto-delete setting (7/14/30 days) to automatically remove old event log entries.
-* New: Added a "Request a Feature" button to the Need Help? sidebar, linking directly to this plugin's page on the Kitgenix roadmap (https://roadmap.kitgenix.com).
-* New: Added a "Request a Feature" banner below the plugin grid on the Kitgenix Hub page, linking to the shared Kitgenix roadmap.
-
-= 2.0.0 (31 August 2026) =
-
-* New: Added per-file change fingerprinting so thumbnail regeneration only re-compresses image files that have actually changed instead of repeatedly processing every existing file.
-* New: Added AVIF conversion alongside the existing WebP conversion feature.
-* New: WebP and AVIF conversion options are now gated by live `wp_image_editor_supports()` capability checks, preventing unsupported conversion settings from appearing on servers that cannot encode the selected format.
-* New: Added a Diagnostics tab showing GD and Imagick availability and versions, active image editor information, JPEG/PNG/GIF/WebP/AVIF encode and decode support, PHP memory and upload limits, and recent optimisation failure counts.
-* New: Added matching WordPress Site Health diagnostics for the image editor environment and supported image formats.
-* New: Rebuilt the bulk optimiser as a persisted, resumable processing queue with pause, resume, and "Retry Failed" controls.
-* New: Added scheduled background processing for the bulk optimisation queue so processing can continue after the administrator closes the browser tab.
-* New: Expanded optimisation exclusion rules to support MIME type, minimum and maximum file size, minimum and maximum image dimensions, specific attachment IDs, and upload directories in addition to the existing minimum-size threshold and filename-pattern exclusions.
-* New: Added a dedicated Uninstall settings section with explicit "Keep Settings & Data" and "Delete Backup Files on Uninstall" options.
-* New: Backup-file deletion on uninstall is disabled by default, and Media Library images are never deleted by the plugin regardless of the selected uninstall settings.
-* New: Added the `wp kitgenix-optimizer status` WP-CLI command for displaying the current Image Optimizer status.
-* New: Added `wp kitgenix-optimizer queue start`, `pause`, `resume`, `stop`, `retry`, and `status` WP-CLI commands for managing the bulk optimisation queue.
-* New: Added a manual "Recalculate stats from scratch" action for administrators who want to perform a complete optimisation statistics recount on demand.
-* New: Redesigned the entire admin interface around the shared Kitgenix design system with a sticky topbar, cross-plugin navigation, in-page settings search, and consistent card-based layouts.
-* New: Added "/" and Cmd/Ctrl+K keyboard shortcuts for the in-page settings search.
-* New: Added a light/dark theme toggle for the admin interface, with the selected preference remembered between visits.
-* Improved: All image writes are now atomic – output is written to a temporary file, verified, and then renamed into place – preventing an interrupted PHP process from leaving behind a corrupted or partially written image.
-* Improved: Image optimisation now runs on `wp_generate_attachment_metadata` after WordPress has generated registered image sub-sizes and applied `big_image_size_threshold`, instead of processing the raw upload before WordPress core.
-* Improved: The configured maximum image width and height are now integrated with WordPress's `big_image_size_threshold` filter so oversized images are resized once instead of being independently resized by both WordPress and the plugin.
-* Improved: Restoring an image backup now regenerates WordPress attachment metadata and sub-sizes from the restored master image, keeping stored dimensions and generated image files consistent with the restored source.
-* Improved: Savings and optimised-image statistics are now stored in a lightweight incrementally updated option instead of being calculated through a live database scan on every Media Library or Settings page load.
-* Improved: Compression presets are now labelled Conservative, Balanced, Aggressive, and Maximum, with the applicable per-format quality values displayed directly on each preset card, including AVIF values where supported.
-* Improved: The Log tab now supports live search and pagination with 25 entries per page.
-* Improved: Added a reference table to the Log tab explaining what each recorded category means and whether administrator action is required.
-* Improved: The Support tab is now three focused cards – a PayPal donate card with a collapsible monthly-amount picker, a "what your support funds" summary, and a "get involved" panel for reviews and plugin links.
-* Fix: Optimised output that is not actually smaller than the original image is now discarded automatically and the original file is retained, preventing optimisation from increasing file size.
-* Fix: The "Strip Image Metadata" setting is now correctly applied on Imagick-based servers using `strip_meta()`. Previously the option had no effect when Imagick was the active image editor, leaving EXIF and GPS metadata intact despite the setting being enabled.
-* Fix: The "PNG Compression" setting is now correctly passed to the active image editor. Previously the value was stored in Settings but never applied during PNG optimisation.
-* Security: AJAX handlers for single-image optimisation and restore now verify the `edit_post` capability for the specific attachment in addition to the general `upload_files` capability, preventing contributor-level users from optimising or restoring attachments they do not have permission to edit.
-* Security: Images are now validated before decoding using file-size limits, pixel-dimension limits, and an estimated-memory check against PHP's `memory_limit`, allowing malformed or decompression-bomb-style files to be rejected before GD or Imagick attempts to decode them.
-* Removed: Removed the non-functional "Convert PNG to JPEG" setting, which was present in previous versions but had never been implemented.
-* Dev: Added a shared `kitgenix-admin-components.js` component controller providing reusable toast notifications, modals, collapsible cards, copy-to-clipboard controls, and live table filtering for consistent behaviour across Kitgenix plugins.
+Full release history is available in the plugin's `CHANGELOG.md` file.

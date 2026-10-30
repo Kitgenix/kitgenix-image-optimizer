@@ -153,6 +153,13 @@ final class Settings_UI {
 					'retrying'            => __( 'Retrying…', 'kitgenix-image-optimizer' ),
 					'recalculating'       => __( 'Recalculating…', 'kitgenix-image-optimizer' ),
 					'recalculated'        => __( 'Stats recalculated.', 'kitgenix-image-optimizer' ),
+					'scanningOrphans'     => __( 'Scanning…', 'kitgenix-image-optimizer' ),
+					'noOrphansFound'      => __( 'No orphaned files found.', 'kitgenix-image-optimizer' ),
+					/* translators: %d: number of orphaned files found. */
+					'orphansFoundConfirm' => __( 'Found %d orphaned file(s) left behind by deleted images. Delete them now?', 'kitgenix-image-optimizer' ),
+					'deletingOrphans'     => __( 'Deleting…', 'kitgenix-image-optimizer' ),
+					/* translators: %d: number of orphaned files deleted. */
+					'orphansDeleted'      => __( 'Deleted %d file(s).', 'kitgenix-image-optimizer' ),
 					'optimized'    => __( 'Optimized', 'kitgenix-image-optimizer' ),
 					'pending'      => __( 'Pending', 'kitgenix-image-optimizer' ),
 					'saved'        => __( 'saved', 'kitgenix-image-optimizer' ),
@@ -741,6 +748,11 @@ final class Settings_UI {
 			. ' <span class="description">' . esc_html__( '(if numbers ever look off after manual file changes)', 'kitgenix-image-optimizer' ) . '</span>'
 			. '</p>';
 
+		echo '<p class="kitgenix-image-optimizer-recalc-row">'
+			. '<button type="button" id="kitgenix-image-optimizer-clean-orphans" class="button-link">' . esc_html__( 'Clean orphaned sidecar & backup files', 'kitgenix-image-optimizer' ) . '</button>'
+			. ' <span class="description">' . esc_html__( '(removes .webp/.avif copies and backups left behind by deleted or edited images)', 'kitgenix-image-optimizer' ) . '</span>'
+			. '</p>';
+
 		// Bulk optimization panel.
 		echo '<div class="kitgenix-card">';
 		self::card_head( 'bulk', __( 'Bulk Optimization', 'kitgenix-image-optimizer' ), __( 'Compress all existing images in your media library. Runs one image at a time so it never times out, even on large sites.', 'kitgenix-image-optimizer' ) );
@@ -1082,7 +1094,7 @@ final class Settings_UI {
 			. '<div class="kitgenix-setting-row-control">'
 			. '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:flex;align-items:center;gap:8px;">'
 			. '<input type="hidden" name="action" value="kitgenix_image_optimizer_save_log_retention" />'
-			. wp_nonce_field( 'kitgenix_image_optimizer_save_log_retention', '_wpnonce', true, false )
+			. wp_nonce_field( 'kitgenix_image_optimizer_save_log_retention', '_wpnonce', true, false ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_nonce_field() output is already escaped by WordPress core.
 			. '<select id="kitgenix-log-retention-days" name="log_retention_days">'
 			. '<option value="7" ' . selected( $retention_days, 7, false ) . '>' . esc_html__( '7 days', 'kitgenix-image-optimizer' ) . '</option>'
 			. '<option value="14" ' . selected( $retention_days, 14, false ) . '>' . esc_html__( '14 days', 'kitgenix-image-optimizer' ) . '</option>'

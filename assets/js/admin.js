@@ -266,6 +266,53 @@
   }
 
   // -------------------------------------------------------------------------
+  // Clean orphaned sidecar/backup files (scan, then confirm before deleting)
+  // -------------------------------------------------------------------------
+  function initCleanOrphans() {
+    var btn = document.getElementById('kitgenix-image-optimizer-clean-orphans');
+    if (!btn) return;
+
+    btn.addEventListener('click', function () {
+      var original = btn.textContent;
+      btn.setAttribute('disabled', 'disabled');
+      btn.textContent = i18n('scanningOrphans', 'Scanning…');
+
+      post('kitgenix_image_optimizer_clean_orphans', {}).then(function (json) {
+        btn.removeAttribute('disabled');
+        btn.textContent = original;
+
+        if (!json.success || !json.data) return;
+
+        var found = parseInt(json.data.found, 10) || 0;
+        if (found === 0) {
+          btn.textContent = i18n('noOrphansFound', 'No orphaned files found.');
+          window.setTimeout(function () { btn.textContent = original; }, 2500);
+          return;
+        }
+
+        var confirmMsg = i18n('orphansFoundConfirm', 'Found %d orphaned file(s) left behind by deleted images. Delete them now?').replace('%d', found);
+        if (!window.confirm(confirmMsg)) return;
+
+        btn.setAttribute('disabled', 'disabled');
+        btn.textContent = i18n('deletingOrphans', 'Deleting…');
+
+        post('kitgenix_image_optimizer_clean_orphans', { confirm: 1 }).then(function (json2) {
+          btn.removeAttribute('disabled');
+          var deleted = (json2.success && json2.data) ? (parseInt(json2.data.deleted, 10) || 0) : 0;
+          btn.textContent = i18n('orphansDeleted', 'Deleted %d file(s).').replace('%d', deleted);
+          window.setTimeout(function () { btn.textContent = original; }, 3000);
+        }).catch(function () {
+          btn.removeAttribute('disabled');
+          btn.textContent = original;
+        });
+      }).catch(function () {
+        btn.removeAttribute('disabled');
+        btn.textContent = original;
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Recalculate stats (explicit, admin-triggered full recount)
   // -------------------------------------------------------------------------
   function initRecalculate() {
@@ -380,6 +427,7 @@
     initBulk();
     initSingleOptimize();
     initRecalculate();
+    initCleanOrphans();
   }
 
   if (document.readyState === 'loading') {

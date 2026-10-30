@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0 – 30 October 2026
+
+- **Fix:** Deleting a media attachment now also removes its `.webp`/`.avif` sidecars and `-kitgenix-original` backup file, for the main file and every registered size. Previously these were never cleaned up, so disk usage from optimised sites grew without bound as media was deleted. Editing an image with WordPress's built-in editor (crop, rotate or scale) now also removes sidecars/backups left over from sub-sizes the edit replaced, and regenerates sidecars for the edited result when "Auto-Optimize on Upload" is enabled.
+- **New:** Added a "Clean orphaned sidecar & backup files" tool (Images tab) and a `wp kitgenix-optimizer clean-orphans` WP-CLI command, to find and remove `.webp`/`.avif` sidecars and `-kitgenix-original` backups left behind by attachments deleted before this release, or by files removed outside WordPress's own deletion flow.
+- **Fix:** Featured images rendered through `post_thumbnail_html` were wrapped in a `<picture>` element twice – once by the `wp_get_attachment_image` filter that `wp_get_attachment_image()` already applies internally, and a second time by this plugin's own `post_thumbnail_html` hook on top of that already-wrapped markup, producing invalid nested `<picture><picture>...</picture></picture>` output. The redundant `post_thumbnail_html` hook has been removed; featured images continue to get modern-format sources through the existing `wp_get_attachment_image` filter.
+- **Fix:** An `<img>` tag a theme, block or page builder had already placed inside its own `<picture>` element was wrapped a second time when it appeared in post content, for the same reason. Content image wrapping now skips any `<img>` that already sits inside an existing `<picture>...</picture>` block.
+- **New:** Side-by-Side Compression Preview. A "Compare Compression" button on the attachment edit screen shows the current image beside a preview at each compression level (Conservative, Balanced, Aggressive, Maximum, and Custom when selected). Each preview shows its file size and saving, with Fit/100% zoom and synced scrolling. You can then optimise with the chosen level for that image only, without changing the saved Compression Level. Previews use the same resize, metadata and quality pipeline as real optimisation, so the size shown is what you get, and nothing changes until you commit. Temporary preview files are removed automatically after an hour and on uninstall.
+- **Security:** The bulk optimisation queue actions (start, re-optimise, pause, resume, stop, retry and status) now require the `manage_options` capability. Previously any user who could upload files, including Authors, could start a site-wide bulk re-optimisation that recompressed other users' media.
+- **Security:** The `/kitgenix-image-optimizer/v1/capabilities` REST endpoint, which reports the server's exact GD and ImageMagick versions, is now restricted to administrators.
+- **Fix:** The Image Optimizer stats bar on the Media Library screen now sits below the "Media Library" heading, like other admin notices, instead of being wedged between the admin bar and the page heading by a fixed top margin.
+- **Fix:** The Media Library screen no longer loses WordPress's standard left gutter. The shared Kitgenix admin stylesheet removed the gutter on every screen that loaded it, so the page heading, stats bar and media table sat flush against the admin menu. It is now only removed on Kitgenix's own settings screens.
+- **Improved:** Raised the minimum PHP version to 8.2 (`Requires PHP: 8.2`).
+- **Improved:** Tested up to WordPress 7.4, and reviewed for compatibility with PHP 8.2 to 8.5. The full codebase passes syntax checks on PHP 8.5 and a PHPCompatibility scan for PHP 8.2–8.5, and uses no dynamic properties or functions deprecated in PHP 8.2–8.5.
+- **Dev:** Moved the resize, metadata-stripping and quality steps into a shared `Optimizer::prepare_editor()` so previews and real optimisation always use the same pipeline. Added `Optimizer::with_compression_level()` to run an optimisation with a one-off preset. The single-image optimise AJAX action now accepts an optional `compression_level`.
+- **Dev:** Corrected a WordPress coding-standards (PHPCS) escaping annotation on the log-retention form; `wp_nonce_field()` output is already escaped by WordPress core, so this is a no-op code-quality fix.
+- **Dev:** Removed the PluginScore verification code from the readme, as Kitgenix Plugin Score has been discontinued.
+- **Dev:** Bumped the version to 2.2.0 across the plugin.
+- **Documentation:** Added the Side-by-Side Compression Preview to the readme and developer documentation, including the new `kitgenix_image_optimizer_preview_compression` AJAX action and `kitgenix_image_optimizer_cleanup_previews` cron hook.
+- **Documentation:** Regenerated the `.pot` translation template for 2.2.0.
+- **Documentation:** The readme changelog now lists only the current release. The full release history is in `CHANGELOG.md`.
+
+## 2.1.2 – 13 October 2026
+
+- **Fix:** Bump version to 2.1.2 across the plugin.
+
+## 2.1.1 – 13 October 2026
+
+- **Fix:** Updated PluginScore Verification code.
+
 ## 2.1.0 – 13 October 2026
 
 - **New:** Added a configurable log auto-delete setting (7/14/30 days) to automatically remove old event log entries.

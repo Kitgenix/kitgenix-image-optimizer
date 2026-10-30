@@ -8,7 +8,7 @@
 
 **Estimated runtime:** 10-11 minutes (approx. 1,780 spoken words at ~160-170 words per minute; screen demos may add pauses)
 
-**Plugin version covered:** 2.1.0 (requires WordPress 6.0+, PHP 8.1+)
+**Plugin version covered:** 2.2.0 (requires WordPress 6.0+, PHP 8.2+)
 
 **Recording notes:** Record on a test site with a few dozen images already in the Media Library, plus a fresh, large phone photo (a 4-8 MB JPEG) ready to upload. Before recording, open **Kitgenix → Image Optimizer → Diagnostics** to confirm whether the host can encode WebP and AVIF, so the screen matches what you say in Section 5.
 
@@ -20,7 +20,7 @@
 
 You've written a great blog post. You've added beautiful photos. And then you open it on your phone... and wait. And wait.
 
-[ON SCREEN: Browser dev tools Network tab showing image requests: "IMG_4821.jpg — 6.2 MB", "IMG_4822.jpg — 5.8 MB".]
+[ON SCREEN: Browser dev tools Network tab showing image requests: "IMG_4821.jpg 2.2.0 – 30 October 2026 6.2 MB", "IMG_4822.jpg 2.2.0 – 30 October 2026 5.8 MB".]
 
 Here's the reason. Every photo came straight off a phone or camera. That's several megabytes each, uncompressed, on every post and every product page. That hurts your Core Web Vitals. It can drag down your search rankings. And visitors on slow mobile connections simply leave before the page finishes loading.
 

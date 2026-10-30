@@ -24,6 +24,12 @@ final class Optimizer {
 	/** MIME types this plugin will ever attempt to touch. Matches Settings::OPTIMIZABLE_MIMES. */
 	private const SUPPORTED_MIMES = Settings::OPTIMIZABLE_MIMES;
 
+	/**
+	 * Compression preset to use instead of the saved setting for the current
+	 * call only – see with_compression_level(). Null means "use the setting".
+	 */
+	private static ?string $level_override = null;
+
 	public static function init(): void {
 		if ( ! Settings::is_enabled() ) {
 			return;
@@ -35,6 +41,13 @@ final class Optimizer {
 			add_filter( 'wp_generate_attachment_metadata', [ self::class, 'handle_generated_metadata' ], 999, 2 );
 		}
 
+		// Clean up sidecars/backup when an attachment is deleted, and reconcile
+		// them when the WP image editor (crop/rotate/scale) replaces a file –
+		// registered unconditionally, independent of auto_optimize_on_upload(),
+		// since this is disk hygiene rather than an optimization pass.
+		add_action( 'delete_attachment', [ self::class, 'handle_delete_attachment' ] );
+		add_filter( 'wp_save_image_editor_file', [ self::class, 'capture_pre_edit_metadata' ], 10, 5 );
+
 		// AJAX handler for single-image optimization from media library.
 		add_action( 'wp_ajax_kitgenix_image_optimizer_optimize_single', [ self::class, 'ajax_optimize_single' ] );
 
@@ -44,10 +57,14 @@ final class Optimizer {
 		// AJAX handler to force a full stats recount (admin-triggered only).
 		add_action( 'wp_ajax_kitgenix_image_optimizer_recalculate_stats', [ self::class, 'ajax_recalculate_stats' ] );
 
+		// AJAX handler for the "Clean orphaned sidecars" tool (scan, then delete on confirm).
+		add_action( 'wp_ajax_kitgenix_image_optimizer_clean_orphans', [ self::class, 'ajax_clean_orphaned_files' ] );
+
 		// REST endpoint for optimization status + wp/v2/media field.
 		add_action( 'rest_api_init', [ self::class, 'register_rest_routes' ] );
 
 		Queue::init();
+		Compression_Preview::init();
 	}
 
 	/**
@@ -105,9 +122,17 @@ final class Optimizer {
 			wp_send_json_error( [ 'message' => __( 'Invalid attachment ID.', 'kitgenix-image-optimizer' ) ], 400 );
 		}
 
+		// Optional one-off preset, chosen in the Compression Preview. It applies
+		// to this run only and never changes the saved Compression Level.
+		$level = isset( $_POST['compression_level'] ) ? sanitize_key( wp_unslash( $_POST['compression_level'] ) ) : '';
+		$level = in_array( $level, Settings::COMPRESSION_LEVELS, true ) ? $level : null;
+
 		// force=true: this is an explicit user click (Optimize/Re-optimize), so
 		// it must always re-run even if the file's fingerprint is unchanged.
-		$result = self::optimize_attachment( $attachment_id, true );
+		$result = self::with_compression_level(
+			$level,
+			static fn() => self::optimize_attachment( $attachment_id, true )
+		);
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( [ 'message' => $result->get_error_message() ] );
 		}
@@ -143,12 +168,41 @@ final class Optimizer {
 	}
 
 	/**
+	 * AJAX: scan for orphaned sidecar/backup files, or delete them when
+	 * `confirm` is sent. Admin-only, since this walks the entire uploads
+	 * directory on a potentially large site.
+	 */
+	public static function ajax_clean_orphaned_files(): void {
+		check_ajax_referer( 'kitgenix_image_optimizer_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( [ 'message' => __( 'Insufficient permissions.', 'kitgenix-image-optimizer' ) ], 403 );
+		}
+
+		$dry_run = empty( $_POST['confirm'] );
+		$result  = self::clean_orphaned_files( $dry_run );
+
+		Event_Log::record(
+			'orphaned-files-cleaned',
+			'success',
+			sprintf(
+				/* translators: 1: number of orphaned files found, 2: number deleted */
+				__( 'Orphaned sidecar/backup scan – found: %1$d, deleted: %2$d', 'kitgenix-image-optimizer' ),
+				$result['found'],
+				$result['deleted']
+			),
+			$dry_run ? 'scanned' : 'cleaned'
+		);
+
+		wp_send_json_success( $result );
+	}
+
+	/**
 	 * Whether the current user may optimize/restore a given attachment.
 	 * Requires the general upload capability AND edit rights on that specific
 	 * post, so an Author-level user with `upload_files` can't act on other
 	 * users' media by guessing attachment IDs.
 	 */
-	private static function current_user_can_manage_attachment( int $attachment_id ): bool {
+	public static function current_user_can_manage_attachment( int $attachment_id ): bool {
 		if ( ! current_user_can( 'upload_files' ) ) {
 			return false;
 		}
@@ -184,8 +238,10 @@ final class Optimizer {
 				'callback'            => static function (): \WP_REST_Response {
 					return new \WP_REST_Response( Capabilities::get_report(), 200 );
 				},
+				// Admin-only: the report includes exact GD/ImageMagick versions,
+				// which is server fingerprinting data, not something Authors need.
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'upload_files' );
+					return current_user_can( 'manage_options' );
 				},
 			]
 		);
@@ -480,41 +536,10 @@ final class Optimizer {
 			}
 		}
 
-		$editor = wp_get_image_editor( $file );
+		$editor = self::prepare_editor( $file, $mime_type );
 		if ( is_wp_error( $editor ) ) {
-			return new \WP_Error( 'editor_init_failed', __( 'Could not initialize an image editor for this file.', 'kitgenix-image-optimizer' ) );
+			return $editor;
 		}
-
-		// Resize fallback. After align_big_image_size_threshold(), core handles
-		// this for normal uploads; this remains for files that reach us outside
-		// that flow (direct API sideloads, legacy attachments, CLI runs).
-		$max_w = Settings::max_width();
-		$max_h = Settings::max_height();
-
-		if ( $max_w > 0 || $max_h > 0 ) {
-			$size = $editor->get_size();
-			if ( is_array( $size ) ) {
-				$img_w = isset( $size['width'] ) ? (int) $size['width'] : 0;
-				$img_h = isset( $size['height'] ) ? (int) $size['height'] : 0;
-
-				if ( ( $max_w > 0 && $img_w > $max_w ) || ( $max_h > 0 && $img_h > $max_h ) ) {
-					$resize_result = $editor->resize( $max_w ?: null, $max_h ?: null, false );
-					if ( is_wp_error( $resize_result ) ) {
-						return new \WP_Error( 'resize_failed', __( 'Failed to resize the image.', 'kitgenix-image-optimizer' ) );
-					}
-				}
-			}
-		}
-
-		if ( Settings::strip_metadata() && method_exists( $editor, 'strip_meta' ) ) {
-			try {
-				$editor->strip_meta();
-			} catch ( \Throwable $e ) {
-				// Non-fatal: proceed without stripping if the editor can't do it for this file.
-			}
-		}
-
-		$editor->set_quality( self::quality_for_mime( $mime_type ) );
 
 		// Atomic save: write to a temp file in the same directory, verify it,
 		// then rename over the original. rename() is atomic on the same filesystem,
@@ -570,6 +595,71 @@ final class Optimizer {
 		];
 	}
 
+	/**
+	 * Run $callback with a compression preset other than the saved setting,
+	 * restoring the setting afterwards even if the callback throws. A null
+	 * level simply runs the callback with the saved setting.
+	 *
+	 * @template T
+	 * @param callable():T $callback
+	 * @return T
+	 */
+	public static function with_compression_level( ?string $level, callable $callback ): mixed {
+		$previous             = self::$level_override;
+		self::$level_override = $level;
+		try {
+			return $callback();
+		} finally {
+			self::$level_override = $previous;
+		}
+	}
+
+	/**
+	 * Load a file into an image editor with this plugin's full processing
+	 * pipeline applied (max-dimension resize, metadata stripping, quality), but
+	 * not yet saved. Shared by optimize_file() and Compression_Preview so a
+	 * preview is always encoded exactly the way the real optimization would be.
+	 */
+	public static function prepare_editor( string $file, string $mime_type ): \WP_Image_Editor|\WP_Error {
+		$editor = wp_get_image_editor( $file );
+		if ( is_wp_error( $editor ) ) {
+			return new \WP_Error( 'editor_init_failed', __( 'Could not initialize an image editor for this file.', 'kitgenix-image-optimizer' ) );
+		}
+
+		// Resize fallback. After align_big_image_size_threshold(), core handles
+		// this for normal uploads; this remains for files that reach us outside
+		// that flow (direct API sideloads, legacy attachments, CLI runs).
+		$max_w = Settings::max_width();
+		$max_h = Settings::max_height();
+
+		if ( $max_w > 0 || $max_h > 0 ) {
+			$size = $editor->get_size();
+			if ( is_array( $size ) ) {
+				$img_w = isset( $size['width'] ) ? (int) $size['width'] : 0;
+				$img_h = isset( $size['height'] ) ? (int) $size['height'] : 0;
+
+				if ( ( $max_w > 0 && $img_w > $max_w ) || ( $max_h > 0 && $img_h > $max_h ) ) {
+					$resize_result = $editor->resize( $max_w ?: null, $max_h ?: null, false );
+					if ( is_wp_error( $resize_result ) ) {
+						return new \WP_Error( 'resize_failed', __( 'Failed to resize the image.', 'kitgenix-image-optimizer' ) );
+					}
+				}
+			}
+		}
+
+		if ( Settings::strip_metadata() && method_exists( $editor, 'strip_meta' ) ) {
+			try {
+				$editor->strip_meta();
+			} catch ( \Throwable $e ) {
+				// Non-fatal: proceed without stripping if the editor can't do it for this file.
+			}
+		}
+
+		$editor->set_quality( self::quality_for_mime( $mime_type ) );
+
+		return $editor;
+	}
+
 	private static function delete_quietly( string $path ): void {
 		if ( '' !== $path && file_exists( $path ) ) {
 			wp_delete_file( $path );
@@ -603,7 +693,7 @@ final class Optimizer {
 		}
 
 		if ( Settings::convert_to_webp() && Capabilities::supports_webp() ) {
-			if ( ! self::generate_sidecar( $file, 'webp', 'image/webp', Settings::effective_quality_webp() ) ) {
+			if ( ! self::generate_sidecar( $file, 'webp', 'image/webp', self::quality_for_mime( 'image/webp' ) ) ) {
 				Event_Log::record(
 					'webp-sidecar-skipped',
 					'skipped',
@@ -618,7 +708,7 @@ final class Optimizer {
 		}
 
 		if ( Settings::convert_to_avif() && Capabilities::supports_avif() ) {
-			if ( ! self::generate_sidecar( $file, 'avif', 'image/avif', Settings::effective_quality_avif() ) ) {
+			if ( ! self::generate_sidecar( $file, 'avif', 'image/avif', self::quality_for_mime( 'image/avif' ) ) ) {
 				Event_Log::record(
 					'avif-sidecar-skipped',
 					'skipped',
@@ -707,17 +797,18 @@ final class Optimizer {
 
 	/**
 	 * Returns the quality value to use for a given MIME type.
-	 * Respects the compression_level preset from Settings, except for PNG,
-	 * which always uses the dedicated "PNG Compression" (0-9) setting – that
-	 * field was previously read from Settings but never actually passed to
-	 * the image editor, so it had no effect regardless of what it was set to.
+	 * Respects the compression_level preset from Settings (or an active
+	 * with_compression_level() override), except for PNG, which always uses
+	 * the dedicated "PNG Compression" (0-9) setting – that field was
+	 * previously read from Settings but never actually passed to the image
+	 * editor, so it had no effect regardless of what it was set to.
 	 */
-	private static function quality_for_mime( string $mime ): int {
+	public static function quality_for_mime( string $mime ): int {
 		return match ( $mime ) {
-			'image/webp' => Settings::effective_quality_webp(),
-			'image/avif' => Settings::effective_quality_avif(),
+			'image/webp' => Settings::effective_quality_webp( self::$level_override ),
+			'image/avif' => Settings::effective_quality_avif( self::$level_override ),
 			'image/png'  => self::png_quality_from_compression_level(),
-			default      => Settings::effective_quality_jpeg(),
+			default      => Settings::effective_quality_jpeg( self::$level_override ),
 		};
 	}
 
@@ -745,6 +836,189 @@ final class Optimizer {
 
 	public static function backup_path_for( string $file ): string {
 		return (string) preg_replace( '/(\.([^.]+))$/', '-kitgenix-original$1', $file );
+	}
+
+	// -------------------------------------------------------------------------
+	// Orphan cleanup: delete_attachment, image-editor saves, and the manual tool
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Fires while an attachment's own meta/files still exist, so the main
+	 * file and every registered sub-size can still be resolved. Removes this
+	 * plugin's `.webp`/`.avif` sidecars and `-kitgenix-original` backup for
+	 * each of them; WordPress core deletes the files themselves afterwards.
+	 */
+	public static function handle_delete_attachment( int $attachment_id ): void {
+		$file = get_attached_file( $attachment_id );
+		if ( ! $file ) {
+			return;
+		}
+
+		self::delete_sidecars_and_backup_for_file( $file );
+
+		$attach_meta = wp_get_attachment_metadata( $attachment_id );
+		if ( is_array( $attach_meta ) && ! empty( $attach_meta['sizes'] ) && is_array( $attach_meta['sizes'] ) ) {
+			$base_dir = trailingslashit( dirname( $file ) );
+			foreach ( $attach_meta['sizes'] as $size_data ) {
+				if ( is_array( $size_data ) && ! empty( $size_data['file'] ) ) {
+					self::delete_sidecars_and_backup_for_file( $base_dir . (string) $size_data['file'] );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Hooked on `wp_save_image_editor_file`, which fires while the WP image
+	 * editor (crop/rotate/scale on the Edit Image screen) is about to save an
+	 * edited file – before core regenerates sub-sizes and updates metadata.
+	 * We don't handle the save ourselves (always return $saved unchanged);
+	 * we only capture the pre-edit metadata so a `shutdown` callback can
+	 * reconcile sidecars once core's own save/regenerate/update has finished.
+	 *
+	 * @param mixed $saved
+	 */
+	public static function capture_pre_edit_metadata( $saved, string $filename, $image, string $mime_type, int $post_id ) {
+		$old_meta = wp_get_attachment_metadata( $post_id );
+		$old_meta = is_array( $old_meta ) ? $old_meta : null;
+
+		add_action(
+			'shutdown',
+			static function () use ( $post_id, $old_meta ): void {
+				self::cleanup_and_reoptimize_after_edit( $post_id, $old_meta );
+			}
+		);
+
+		return $saved;
+	}
+
+	/**
+	 * Runs after an image-editor save has fully completed (metadata already
+	 * updated by core). Deletes sidecars/backups for any file that existed
+	 * before the edit but is no longer part of the attachment (a sub-size
+	 * renamed because the crop changed its dimensions), then – only if
+	 * auto-optimization is enabled – re-optimizes the main file and current
+	 * sizes so their sidecars reflect the edited content rather than stale
+	 * pre-edit copies.
+	 */
+	private static function cleanup_and_reoptimize_after_edit( int $post_id, ?array $old_meta ): void {
+		$file = get_attached_file( $post_id );
+		if ( ! $file ) {
+			return;
+		}
+
+		if ( null !== $old_meta ) {
+			$new_meta  = wp_get_attachment_metadata( $post_id );
+			$old_files = self::size_files_from_metadata( $file, $old_meta );
+			$new_files = is_array( $new_meta ) ? self::size_files_from_metadata( $file, $new_meta ) : [];
+
+			foreach ( array_diff( $old_files, $new_files ) as $removed_file ) {
+				self::delete_sidecars_and_backup_for_file( $removed_file );
+			}
+		}
+
+		if ( Settings::auto_optimize_on_upload() ) {
+			self::optimize_attachment( $post_id, true );
+		}
+	}
+
+	/** Absolute paths for an attachment's main file and every registered sub-size, from a metadata array. */
+	private static function size_files_from_metadata( string $main_file, array $meta ): array {
+		$files    = [ $main_file ];
+		$base_dir = trailingslashit( dirname( $main_file ) );
+
+		if ( ! empty( $meta['sizes'] ) && is_array( $meta['sizes'] ) ) {
+			foreach ( $meta['sizes'] as $size_data ) {
+				if ( is_array( $size_data ) && ! empty( $size_data['file'] ) ) {
+					$files[] = $base_dir . (string) $size_data['file'];
+				}
+			}
+		}
+
+		return array_unique( $files );
+	}
+
+	/** Deletes the `.webp`/`.avif` sidecars and `-kitgenix-original` backup for one file, if present. */
+	private static function delete_sidecars_and_backup_for_file( string $file ): void {
+		foreach ( [ 'webp', 'avif' ] as $ext ) {
+			self::delete_quietly( $file . '.' . $ext );
+		}
+		self::delete_quietly( self::backup_path_for( $file ) );
+	}
+
+	/**
+	 * Scans the uploads directory for `.webp`/`.avif` sidecars and
+	 * `-kitgenix-original` backups whose corresponding live file no longer
+	 * exists – leftovers from attachments deleted before this version added
+	 * automatic cleanup, or from files removed by something other than
+	 * `wp_delete_attachment()`.
+	 *
+	 * @return string[] Absolute paths of orphaned files.
+	 */
+	public static function scan_orphaned_files(): array {
+		$upload_dir = wp_get_upload_dir();
+		$base_dir   = (string) ( $upload_dir['basedir'] ?? '' );
+		if ( '' === $base_dir || ! is_dir( $base_dir ) ) {
+			return [];
+		}
+
+		$orphans = [];
+
+		try {
+			$iterator = new \RecursiveIteratorIterator(
+				new \RecursiveDirectoryIterator( $base_dir, \FilesystemIterator::SKIP_DOTS )
+			);
+		} catch ( \Throwable $e ) {
+			return [];
+		}
+
+		foreach ( $iterator as $fileinfo ) {
+			if ( ! $fileinfo->isFile() ) {
+				continue;
+			}
+
+			$path = $fileinfo->getPathname();
+			$ext  = strtolower( $fileinfo->getExtension() );
+
+			if ( in_array( $ext, [ 'webp', 'avif' ], true ) ) {
+				$original = substr( $path, 0, -( strlen( $ext ) + 1 ) );
+				if ( '' !== $original && ! file_exists( $original ) ) {
+					$orphans[] = $path;
+				}
+				continue;
+			}
+
+			if ( preg_match( '/^(.*)-kitgenix-original(\.[^.\/\\\\]+)$/', $path, $matches ) ) {
+				$original = $matches[1] . $matches[2];
+				if ( ! file_exists( $original ) ) {
+					$orphans[] = $path;
+				}
+			}
+		}
+
+		return $orphans;
+	}
+
+	/**
+	 * Scans for orphaned sidecar/backup files and, unless `$dry_run`, deletes them.
+	 *
+	 * @return array{found:int,deleted:int,sample:string[]}
+	 */
+	public static function clean_orphaned_files( bool $dry_run = true ): array {
+		$orphans = self::scan_orphaned_files();
+		$deleted = 0;
+
+		if ( ! $dry_run ) {
+			foreach ( $orphans as $path ) {
+				self::delete_quietly( $path );
+				++$deleted;
+			}
+		}
+
+		return [
+			'found'   => count( $orphans ),
+			'deleted' => $deleted,
+			'sample'  => array_slice( array_map( 'wp_basename', $orphans ), 0, 20 ),
+		];
 	}
 
 	/**
@@ -846,7 +1120,7 @@ final class Optimizer {
 	 * Detect whether a GIF file contains multiple frames (is animated).
 	 * Reads the file header and looks for more than one Graphic Control Extension block.
 	 */
-	private static function is_animated_gif( string $file ): bool {
+	public static function is_animated_gif( string $file ): bool {
 		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fread, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- binary byte-scan requires low-level file handle; WP_Filesystem::get_contents() would load the full GIF into memory
 		$fp = @fopen( $file, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( false === $fp ) {
@@ -894,7 +1168,7 @@ final class Optimizer {
 	 *
 	 * @param array{width:int,height:int}|null $dims Pre-probed dimensions, if available.
 	 */
-	private static function is_excluded_file( string $file, string $mime, ?array $dims = null ): bool {
+	public static function is_excluded_file( string $file, string $mime, ?array $dims = null ): bool {
 		if ( in_array( $mime, Settings::excluded_mime_types(), true ) ) {
 			return true;
 		}

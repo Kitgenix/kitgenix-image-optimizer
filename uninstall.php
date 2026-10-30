@@ -23,6 +23,21 @@ $kitgenix_settings = is_array( $kitgenix_settings ) ? $kitgenix_settings : [];
 $kitgenix_keep_data       = ! empty( $kitgenix_settings['keep_data_on_uninstall'] );
 $kitgenix_delete_backups  = ! empty( $kitgenix_settings['delete_backups_on_uninstall'] );
 
+// Compression preview files are short-lived temporaries, not data worth
+// keeping, so they are always removed regardless of the settings below.
+wp_clear_scheduled_hook( 'kitgenix_image_optimizer_cleanup_previews' );
+$kitgenix_upload_dir  = wp_get_upload_dir();
+$kitgenix_preview_dir = trailingslashit( (string) ( $kitgenix_upload_dir['basedir'] ?? '' ) ) . 'kitgenix-image-optimizer-previews';
+if ( is_dir( $kitgenix_preview_dir ) ) {
+	$kitgenix_preview_files = glob( $kitgenix_preview_dir . '/*' );
+	foreach ( is_array( $kitgenix_preview_files ) ? $kitgenix_preview_files : [] as $kitgenix_preview_file ) {
+		if ( is_file( $kitgenix_preview_file ) ) {
+			wp_delete_file( $kitgenix_preview_file );
+		}
+	}
+	@rmdir( $kitgenix_preview_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- best-effort
+}
+
 // Site owner explicitly asked to keep settings, logs, and per-image data.
 // Backup files on disk are also left alone in this case.
 if ( $kitgenix_keep_data ) {

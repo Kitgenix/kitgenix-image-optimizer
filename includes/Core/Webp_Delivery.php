@@ -24,25 +24,67 @@ final class Webp_Delivery {
 			return;
 		}
 
-		// Wrap <img> tags in post content and featured images.
+		// Wrap <img> tags in post content.
 		add_filter( 'the_content', [ self::class, 'wrap_content_images' ], 99 );
-		add_filter( 'post_thumbnail_html', [ self::class, 'wrap_content_images' ], 99 );
 
-		// Wrap wp_get_attachment_image() output.
+		// Wrap wp_get_attachment_image() output. get_the_post_thumbnail() calls
+		// wp_get_attachment_image() internally, so featured images already go
+		// through this same filter – a separate post_thumbnail_html hook would
+		// wrap the already-<picture>-wrapped output a second time.
 		add_filter( 'wp_get_attachment_image', [ self::class, 'wrap_single_image' ], 99 );
 	}
 
 	/**
-	 * Scan an HTML block for <img> tags and wrap eligible ones with <picture>.
+	 * Scan an HTML block for <img> tags and wrap eligible ones with <picture>,
+	 * skipping any <img> that already sits inside a <picture> element – one a
+	 * theme, block or page builder placed there itself. A plain regex has no
+	 * notion of tag nesting, so eligible <img> offsets are first excluded
+	 * against the byte ranges of every existing <picture>...</picture> block.
 	 */
 	public static function wrap_content_images( string $html ): string {
-		return (string) preg_replace_callback(
+		$picture_ranges = self::picture_tag_ranges( $html );
+
+		$result = preg_replace_callback(
 			'/<img\b[^>]*>/i',
-			static function ( array $match ): string {
-				return self::img_to_picture( $match[0] );
+			static function ( array $match ) use ( $picture_ranges ): string {
+				$tag    = (string) $match[0][0];
+				$offset = (int) $match[0][1];
+
+				foreach ( $picture_ranges as $range ) {
+					if ( $offset >= $range[0] && $offset < $range[1] ) {
+						return $tag; // Already inside a <picture> – leave untouched.
+					}
+				}
+
+				return self::img_to_picture( $tag );
 			},
-			$html
+			$html,
+			-1,
+			$count,
+			PREG_OFFSET_CAPTURE
 		);
+
+		return is_string( $result ) ? $result : $html;
+	}
+
+	/**
+	 * Byte ranges [start, end) of every <picture>...</picture> block in $html,
+	 * used by wrap_content_images() to avoid wrapping an <img> a second time.
+	 *
+	 * @return array<int,array{0:int,1:int}>
+	 */
+	private static function picture_tag_ranges( string $html ): array {
+		if ( ! preg_match_all( '/<picture\b[^>]*>.*?<\/picture\s*>/is', $html, $matches, PREG_OFFSET_CAPTURE ) ) {
+			return [];
+		}
+
+		$ranges = [];
+		foreach ( $matches[0] as $match ) {
+			$offset   = (int) $match[1];
+			$ranges[] = [ $offset, $offset + strlen( (string) $match[0] ) ];
+		}
+
+		return $ranges;
 	}
 
 	/**
