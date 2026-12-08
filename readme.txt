@@ -218,6 +218,12 @@ Security release: bulk optimisation is now administrator-only. Also adds a side-
 
 == Changelog ==
 
+= Version to be confirmed (date to be confirmed) =
+
+* Fix: A previous version-bump pass had accidentally replaced the literal em dash ("—") with the version/date string throughout `DOCUMENTATION.md` and `YOUTUBE-SCRIPT.md`. Restored.
+* Dev: Removed two unreferenced internal helper methods left over from earlier refactors (`Event_Log::get_log_text()`, `Optimizer::count_unoptimized_attachments()`).
+* Dev: Removed an unused duplicate brand icon file (`assets/images/logos/kitgenix-white-favixon.svg`, a typo'd duplicate of `kitgenix-white-favicon.svg`) and stray macOS `.DS_Store` files.
+
 = 2.2.0 (30 October 2026) =
 
 * Fix: Deleting a media attachment now also removes its `.webp`/`.avif` sidecars and `-kitgenix-original` backup file, for the main file and every registered size. Previously these were never cleaned up, so disk usage from optimised sites grew without bound as media was deleted. Editing an image with WordPress's built-in editor (crop, rotate or scale) now also removes sidecars/backups left over from sub-sizes the edit replaced, and regenerates sidecars for the edited result when "Auto-Optimize on Upload" is enabled.

@@ -787,10 +787,6 @@ final class Optimizer {
 		return Stats::optimized_count();
 	}
 
-	public static function count_unoptimized_attachments(): int {
-		return max( 0, self::count_total_optimizable_attachments() - self::count_optimized_attachments() );
-	}
-
 	public static function get_total_savings_bytes(): int {
 		return Stats::total_savings_bytes();
 	}

@@ -133,38 +133,6 @@ final class Event_Log {
 	}
 
 	/**
-	 * Return the log as a formatted multi-line string for the admin textarea.
-	 */
-	public static function get_log_text(): string {
-		$entries = self::get_raw_log();
-		if ( empty( $entries ) ) {
-			return __( 'No recent events recorded yet.', 'kitgenix-image-optimizer' );
-		}
-
-		$format = (string) get_option( 'date_format' ) . ' ' . (string) get_option( 'time_format' );
-		$lines  = [ '# Columns: timestamp | context | outcome | note' ];
-
-		foreach ( array_reverse( $entries ) as $entry ) {
-			$time = isset( $entry['time'] ) ? (int) $entry['time'] : 0;
-			if ( function_exists( 'wp_date' ) ) {
-				$when = $time ? (string) wp_date( $format, $time ) : '';
-			} else {
-				$when = $time ? (string) date_i18n( $format, $time ) : '';
-			}
-
-			$lines[] = sprintf(
-				'%1$s | %2$s | %3$s | %4$s',
-				$when ?: __( 'Unknown time', 'kitgenix-image-optimizer' ),
-				isset( $entry['context'] ) ? (string) $entry['context'] : '',
-				isset( $entry['outcome'] ) ? (string) $entry['outcome'] : '',
-				isset( $entry['note'] ) ? (string) $entry['note'] : ''
-			);
-		}
-
-		return implode( "\n", $lines );
-	}
-
-	/**
 	 * Map an event code to a short category slug and a plain-English note.
 	 *
 	 * Used by the settings-page reference table so site owners can tell genuine
