@@ -3,7 +3,7 @@
 ## Overview
 
 **Plugin Name:** Kitgenix Image Optimizer
-**Version:** 2.2.0 (per plugin header, `KITGENIX_IMAGE_OPTIMIZER_VERSION`, `readme.txt`'s `Stable tag`, and `languages/kitgenix-image-optimizer.pot`'s `Project-Id-Version`, all in sync).
+**Version:** 2.3.0 (per plugin header, `KITGENIX_IMAGE_OPTIMIZER_VERSION`, `readme.txt`'s `Stable tag`, and `languages/kitgenix-image-optimizer.pot`'s `Project-Id-Version`, all in sync).
 **Plugin URI:** https://wordpress.org/plugins/kitgenix-image-optimizer/
 **Author:** Kitgenix (https://kitgenix.com/)
 **License:** GPLv3 or later (https://www.gnu.org/licenses/gpl-3.0.html)
@@ -79,7 +79,7 @@ kitgenix-image-optimizer/
 1. **`kitgenix-image-optimizer.php`** loads first (WordPress includes all active plugin main files). It:
    - Declares `strict_types=1`.
    - Registers `kitgenix_image_optimizer_register_admin_ui_style()` on `admin_enqueue_scripts` (priority 5) to register (not enqueue) the shared admin UI stylesheet early.
-   - Defines the constants `KITGENIX_IMAGE_OPTIMIZER_VERSION` (`2.2.0`), `KITGENIX_IMAGE_OPTIMIZER_FILE`, `KITGENIX_IMAGE_OPTIMIZER_DIR`, `KITGENIX_IMAGE_OPTIMIZER_URL`.
+   - Defines the constants `KITGENIX_IMAGE_OPTIMIZER_VERSION` (`2.3.0`), `KITGENIX_IMAGE_OPTIMIZER_FILE`, `KITGENIX_IMAGE_OPTIMIZER_DIR`, `KITGENIX_IMAGE_OPTIMIZER_URL`.
    - Registers the shared top-level `Kitgenix` admin menu (slug `kitgenix`) via `kitgenix_image_optimizer_ensure_admin_menu()` on `admin_menu` (priority 5) — designed to be idempotent across multiple co-installed Kitgenix plugins (checks `$admin_page_hooks['kitgenix']` before adding).
    - Defines `kitgenix_render_admin_page()` — renders the "Kitgenix Hub" grid of sibling plugins (Image Optimizer, Turnstile CAPTCHA, Custom Tabs for WooCommerce, Document Manager, Order Tracking, PDF Invoicing, Stock Sync, MultiStore Sync, Affiliate Link Manager), showing install/activate/open actions per plugin using `get_plugins()`/`is_plugin_active()` and WP.org metadata (install counts, ratings, icons/banners) fetched via `plugins_api()` and cached in transients.
    - Registers activation/deactivation hooks: on activation, sets a 30-second transient `kitgenix_image_optimizer_do_activation_redirect`; on `admin_init`, if that transient is present (and not a bulk/network activation), redirects to the plugin's own settings page; deactivation clears the transient.
@@ -457,7 +457,7 @@ All three hooks are explicitly unscheduled in `uninstall.php` (`wp_unschedule_ev
 
 - **Text Domain:** `kitgenix-image-optimizer` (declared in the plugin header, `Domain Path: /languages`).
 - **No explicit `load_plugin_textdomain()` call exists anywhere in the codebase.** Since the plugin is distributed via wordpress.org (per its `Plugin URI`), it relies on WordPress's automatic translation loading for wordpress.org-hosted plugins (available since WP 4.6), which does not require a manual `load_plugin_textdomain()` call as long as the plugin is installed from/updated through wordpress.org and a matching `.mo` translation exists in the language pack.
-- **`languages/kitgenix-image-optimizer.pot`** is present (a template only) — generated via WP-CLI (`X-Generator: WP-CLI 2.12.0`), `Project-Id-Version: ... 2.2.0`, `POT-Creation-Date: 2026-10-22`. **No `.po` or `.mo` files are shipped in the repository** — translated strings would come from wordpress.org's own translation infrastructure once the plugin is live there, not from local files.
+- **`languages/kitgenix-image-optimizer.pot`** is present (a template only) — generated via WP-CLI (`X-Generator: WP-CLI 2.12.0`), `Project-Id-Version: ... 2.3.0`, `POT-Creation-Date: 2026-12-07`. **No `.po` or `.mo` files are shipped in the repository** — translated strings would come from wordpress.org's own translation infrastructure once the plugin is live there, not from local files.
 - All user-facing strings throughout the codebase consistently use `__()`, `_e()`, `esc_html__()`, `esc_attr__()`, and `sprintf()`/`printf()` with `/* translators: */` comments for every placeholder-bearing string (verified across `Settings_UI.php`, `Event_Log.php`, `Optimizer.php`, `Queue.php`, `CLI.php`, `Site_Health.php`, `Media_Column.php`, `Attachment_Panel.php`).
 
 ## Security

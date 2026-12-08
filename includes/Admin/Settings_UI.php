@@ -53,8 +53,8 @@ final class Settings_UI {
 	}
 
 	public static function register_menu(): void {
-		if ( function_exists( '\\kitgenix_image_optimizer_ensure_admin_menu' ) ) {
-			\kitgenix_image_optimizer_ensure_admin_menu();
+		if ( function_exists( '\\kitgenix_ensure_admin_menu' ) ) {
+			\kitgenix_ensure_admin_menu();
 		}
 
 		self::$page_hook = add_submenu_page(
@@ -275,7 +275,7 @@ final class Settings_UI {
 			. '<li class="kitgenix-menu-item ' . ( $default_tab === 'images' ? 'kitgenix-active' : '' ) . '"><a class="kitgenix-menu-link kitgenix-tab-trigger ' . ( $default_tab === 'images' ? 'kitgenix-active' : '' ) . '" href="' . esc_url( $base_tab_url . '&tab=images#kitgenix-tab-images' ) . '" data-kitgenix-tab="images">' . esc_html__( 'Images', 'kitgenix-image-optimizer' ) . '</a></li>'
 			. '<li class="kitgenix-menu-item ' . ( $default_tab === 'diagnostics' ? 'kitgenix-active' : '' ) . '"><a class="kitgenix-menu-link kitgenix-tab-trigger ' . ( $default_tab === 'diagnostics' ? 'kitgenix-active' : '' ) . '" href="' . esc_url( $base_tab_url . '&tab=diagnostics#kitgenix-tab-diagnostics' ) . '" data-kitgenix-tab="diagnostics">' . esc_html__( 'Diagnostics', 'kitgenix-image-optimizer' ) . '</a></li>'
 			. '<li class="kitgenix-menu-item ' . ( $default_tab === 'log' ? 'kitgenix-active' : '' ) . '"><a class="kitgenix-menu-link kitgenix-tab-trigger ' . ( $default_tab === 'log' ? 'kitgenix-active' : '' ) . '" href="' . esc_url( $base_tab_url . '&tab=log#kitgenix-tab-log' ) . '" data-kitgenix-tab="log">' . esc_html__( 'Log', 'kitgenix-image-optimizer' ) . '</a></li>'
-			. '<li class="kitgenix-menu-item ' . ( $default_tab === 'support' ? 'kitgenix-active' : '' ) . '"><a class="kitgenix-menu-link kitgenix-tab-trigger ' . ( $default_tab === 'support' ? 'kitgenix-active' : '' ) . '" href="' . esc_url( $base_tab_url . '&tab=support#kitgenix-tab-support' ) . '" data-kitgenix-tab="support">' . esc_html__( 'Support', 'kitgenix-image-optimizer' ) . '</a></li>'
+			. '<li class="kitgenix-menu-item ' . ( $default_tab === 'support' ? 'kitgenix-active' : '' ) . '"><a class="kitgenix-menu-link kitgenix-tab-trigger ' . ( $default_tab === 'support' ? 'kitgenix-active' : '' ) . '" href="' . esc_url( $base_tab_url . '&tab=support#kitgenix-tab-support' ) . '" data-kitgenix-tab="support">' . esc_html__( 'Help', 'kitgenix-image-optimizer' ) . '</a></li>'
 			. '</ul>'
 			. '</div>'
 			. '<div class="kitgenix-topbar-right" aria-label="Topbar actions">'
@@ -319,9 +319,13 @@ final class Settings_UI {
 		self::render_log_tab();
 		echo '</div>';
 
-		echo '</div>';
+		// Help, community and follow links: shown on the Help tab only.
+		echo '<div class="kitgenix-help-links" data-kitgenix-tab-show-on="support"' . ( 'support' === $default_tab ? '' : ' hidden="hidden"' ) . '>';
 		self::render_sidebar();
 		echo '</div>';
+
+		echo '</div>'; // .kitgenix-settings-content
+		echo '</div>'; // .kitgenix-settings-layout
 
 		echo '</div>';
 	}

@@ -23,10 +23,8 @@ use KitgenixImageOptimizer\Core\Webp_Delivery;
 
 final class Plugin {
 	public static function init(): void {
-		// Ensure defaults exist.
 		Settings::ensure_defaults();
 
-		// Register settings.
 		\add_action( 'admin_init', [ Settings::class, 'register_settings' ] );
 
 		// Versioned data migrations (runs at most once per upgrade).

@@ -1,10 +1,13 @@
 # Changelog
 
-## Version to be confirmed – date to be confirmed
+## 2.3.0 – 8 December 2026
 
+- **Fix:** Images uploaded in Chrome or Edge on WordPress 7.2 (and in the block editor on 7.1) had their thumbnails and other sub-sizes left unoptimised, and the full-size original was compressed even though the plugin never touches `original_image`. WordPress now resizes these uploads in the browser: it saves the untouched upload first and sends the scaled image and sub-sizes afterwards, then runs `wp_generate_attachment_metadata` again before it saves the final metadata. The plugin now skips the first pass and optimises the scaled image and every sub-size from the final metadata. Uploads processed on the server (other browsers, WP-CLI, sites without HTTPS) are unchanged.
+- **Improved:** Tested up to WordPress 7.2. The readme previously claimed WordPress 7.4, a version that does not exist yet, which the WordPress.org Plugin Check rejects. The "Tested up to" line is also removed from the main plugin file header, as Plugin Check now requires it to be declared only in `readme.txt`.
 - **Fix:** A previous version-bump pass had accidentally replaced the literal em dash ("—") with the version/date string throughout `DOCUMENTATION.md` and `YOUTUBE-SCRIPT.md`. Restored.
 - **Dev:** Removed two unreferenced internal helper methods left over from earlier refactors (`Event_Log::get_log_text()`, `Optimizer::count_unoptimized_attachments()`).
 - **Dev:** Removed an unused duplicate brand icon file (`assets/images/logos/kitgenix-white-favixon.svg`, a typo'd duplicate of `kitgenix-white-favicon.svg`) and stray macOS `.DS_Store` files.
+- **Dev:** Release packages leave out development notes (`ROADMAP.md`, `DOCUMENTATION.md`, `YOUTUBE-SCRIPT.md`) through new `.distignore` and `.gitattributes` files.
 
 ## 2.2.0 – 30 October 2026
 

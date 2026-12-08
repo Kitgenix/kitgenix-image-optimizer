@@ -95,11 +95,37 @@ final class Optimizer {
 	 * Optimizes the main file and every sub-size in place; never touches
 	 * core's separately-stored full-resolution `original_image` backup.
 	 *
+	 * Client-side media processing (WordPress 7.1+, extended to every upload
+	 * screen in 7.2) fires this filter twice: once when the untouched upload
+	 * lands, before any sub-size exists, and again from the REST finalize
+	 * endpoint once the browser has sideloaded the scaled image and every
+	 * sub-size. The first pass is skipped (the file it would compress becomes
+	 * `original_image`), and the sub-sizes are read from $metadata because
+	 * finalize applies this filter before saving the new metadata.
+	 *
 	 * @param array<string,mixed> $metadata
 	 */
 	public static function handle_generated_metadata( array $metadata, int $attachment_id ): array {
-		self::optimize_attachment( $attachment_id );
+		if ( self::is_client_side_initial_upload() ) {
+			return $metadata;
+		}
+
+		self::optimize_attachment( $attachment_id, false, $metadata );
 		return $metadata;
+	}
+
+	/**
+	 * Whether the current request is the initial REST upload of a client-side
+	 * processed image (`generate_sub_sizes` false), whose sub-sizes and scaled
+	 * version only arrive later through the sideload and finalize endpoints.
+	 * Core adds these filters for exactly that request and removes them again
+	 * once its metadata has been generated.
+	 */
+	private static function is_client_side_initial_upload(): bool {
+		return function_exists( 'wp_is_client_side_media_processing_enabled' )
+			&& wp_is_client_side_media_processing_enabled()
+			&& 100 === has_filter( 'intermediate_image_sizes_advanced', '__return_empty_array' )
+			&& 100 === has_filter( 'big_image_size_threshold', '__return_false' );
 	}
 
 	// -------------------------------------------------------------------------
@@ -292,9 +318,12 @@ final class Optimizer {
 	/**
 	 * Optimize the main file and every sub-size of an attachment.
 	 *
+	 * @param array<string,mixed>|null $attachment_metadata In-flight metadata to read sub-sizes
+	 *                                                      from instead of the stored copy, for
+	 *                                                      callers running before it is saved.
 	 * @return array{optimized_at:int,original_size:int,optimized_size:int,savings_bytes:int,savings_percent:float}|\WP_Error
 	 */
-	public static function optimize_attachment( int $attachment_id, bool $force = false ) {
+	public static function optimize_attachment( int $attachment_id, bool $force = false, ?array $attachment_metadata = null ) {
 		$file = get_attached_file( $attachment_id );
 		if ( ! $file || ! file_exists( $file ) ) {
 			$message = __( 'Attachment file not found.', 'kitgenix-image-optimizer' );
@@ -340,7 +369,7 @@ final class Optimizer {
 
 		// Registered sub-sizes.
 		if ( Settings::optimize_thumbnails() ) {
-			$attach_meta = wp_get_attachment_metadata( $attachment_id );
+			$attach_meta = $attachment_metadata ?? wp_get_attachment_metadata( $attachment_id );
 			if ( is_array( $attach_meta ) && ! empty( $attach_meta['sizes'] ) && is_array( $attach_meta['sizes'] ) ) {
 				$base_dir = trailingslashit( dirname( $file ) );
 
